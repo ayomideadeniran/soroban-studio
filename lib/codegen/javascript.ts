@@ -72,6 +72,9 @@ function snippet(
   const mappings = (csvNode?.data?.mappings as Record<string, string>) || {};
 
   switch (type) {
+    case "trigger-manual":
+      return `  // Workflow triggered manually
+  console.log("Workflow started.");`;
     case "create-wallet":
       return `const account = Keypair.random();
   console.log("Public key:", account.publicKey());${
@@ -81,6 +84,11 @@ function snippet(
         ? ""
         : "\n  // Fund this account manually on ${net.label} — no Friendbot available."
   }`;
+    case "connect-wallet":
+      return `  // Connect wallet (use a secret key or provision one in sandbox)
+  // In production, this connects Freighter or another wallet extension.
+  const account = Keypair.fromSecret(WALLET_SECRET);
+  console.log("Connected wallet:", account.publicKey());`;
     case "send-payment":
       return ` // send ${data.amount ?? "?"} ${data.asset ?? "XLM"} to ${data.destination ?? "<dest>"}
 const src = await horizon.loadAccount(account.publicKey());
@@ -108,6 +116,65 @@ console.log("Payment tx:", res.hash);`;
       return `  // Invoke Soroban contract ${data.contractId ?? "<contract>"}
   // Use rpc.Server + contract.call("${data.method ?? "method"}", ...args)
   console.log("invoke ${data.method ?? "method"} on", ${js(data.contractId)});`;
+    case "confidential-transfer":
+      return `  // Confidential Transfer (encrypted-balance Soroban token)
+  // Requires a deployed confidential-token contract at ${js(data.contractId)}
+  console.log("Confidential transfer of ${data.amount ?? "?"} tokens to ${js(data.destination)} — simulated (needs deployed confidential-token contract)");`;
+    case "deploy-contract":
+      return `  // Deploy Soroban contract
+  const wasmBuffer = Buffer.from(${js(data.wasm?.filename ?? "contract.wasm")}, "base64");
+  const uploadTx = new TransactionBuilder(await horizon.loadAccount(account.publicKey()), {
+    fee: BASE_FEE,
+    networkPassphrase: NETWORK_PASSPHRASE,
+  })
+    .addOperation(Operation.uploadContractWasm({ wasm: wasmBuffer }))
+    .setTimeout(60)
+    .build();
+  uploadTx.sign(account);
+  const uploadRes = await horizon.submitTransaction(uploadTx);
+  console.log("WASM uploaded:", uploadRes.hash);
+
+  const salt = crypto.randomBytes(32);
+  const createTx = new TransactionBuilder(await horizon.loadAccount(account.publicKey()), {
+    fee: BASE_FEE,
+    networkPassphrase: NETWORK_PASSPHRASE,
+  })
+    .addOperation(Operation.createCustomContract({
+      address: new Address(account.publicKey()),
+      wasmHash: crypto.createHash("sha256").update(wasmBuffer).digest(),
+      constructorArgs: [],
+      salt,
+    }))
+    .setTimeout(60)
+    .build();
+  createTx.sign(account);
+  const createRes = await horizon.submitTransaction(createTx);
+  console.log("Contract deployed:", createRes.hash);`;
+    case "wait-for-payment":
+      return `  // Wait for payment to ${data.address ?? "<address>"}
+  console.log("Waiting for payment of ${data.amount ?? "any"} ${data.asset ?? "XLM"}...");
+  // Poll Horizon for the payment:
+  // const payments = await horizon.payments().forAccount(address).cursor(cursor).call();`;
+    case "create-invoice":
+      return `  // Create invoice (SEP-7)
+  const invoiceUri = \`https://api.stellar.org/sep7/start?asset=${data.asset ?? "XLM"}&amount=${data.amount ?? "0"}&memo=${js(data.reference ?? "")}\`;
+  console.log("Invoice:", invoiceUri);`;
+    case "verify-transaction":
+      return `  // Verify transaction ${data.hash ?? "<hash>"}
+  const txResult = await horizon.transactions(${js(data.hash ?? "<hash>")});
+  console.log("Transaction status:", txResult.status);`;
+    case "condition":
+      return `  // Condition: branch based on ${data.subject ?? "balance"} ${data.op ?? "gte"} ${data.value ?? "0"}
+  // TODO: implement conditional branching — evaluate the condition and route to the appropriate path`;
+    case "delay":
+      return `  // Wait ${data.seconds ?? "5"} seconds
+  await new Promise(resolve => setTimeout(resolve, ${js(Number(data.seconds) || 5) * 1000}));`;
+    case "on-success":
+      return `  // Workflow completed successfully
+  console.log("Workflow completed successfully.${data.message ? " " + data.message : ""}");`;
+    case "on-error":
+      return `  // Handle error
+  console.error("Workflow error${data.message ? ": " + data.message : ""}");`;
     case "loop-batch": {
       if (data.mode === "list") {
         const items = resolveLoopItems(data);

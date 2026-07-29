@@ -740,6 +740,34 @@ const HANDLERS: Record<string, BlockHandler> = {
       message: str(getVal(node, "message", ctx)) ?? "Error handler ready.",
     });
   },
+
+  "loop-batch": async (node, ctx) => {
+    const mode = str(getVal(node, "mode", ctx)) ?? "count";
+    const count = mode === "count" ? (num(getVal(node, "count", ctx)) ?? 3) : undefined;
+    const items = mode === "list" ? (getVal(node, "items", ctx) as any[]) : undefined;
+    const iterations = mode === "list" ? (items?.length ?? 0) : (count ?? 3);
+    ctx.emit({
+      nodeId: node.id,
+      blockType: node.type,
+      level: "info",
+      message: `Loop / Batch: ${iterations} iteration(s).`,
+    });
+    for (let i = 0; i < iterations; i++) {
+      const loopItem = mode === "list" && items ? items[i] : undefined;
+      ctx.emit({
+        nodeId: node.id,
+        blockType: node.type,
+        level: "info",
+        message: `  [${i + 1}/${iterations}] Loop iteration${loopItem !== undefined ? ` — item: ${JSON.stringify(loopItem)}` : ""}`,
+      });
+    }
+    ctx.emit({
+      nodeId: node.id,
+      blockType: node.type,
+      level: "success",
+      message: `Loop / Batch complete — ${iterations} iteration(s).`,
+    });
+  },
 };
 
 async function submitSorobanTx(

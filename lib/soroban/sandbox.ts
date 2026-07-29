@@ -303,6 +303,8 @@ async function runLoopBatchSim(
 
 function describeStep(type: string, data: Record<string, unknown>, net: NetworkConfig): string {
   switch (type) {
+    case "trigger-manual":
+      return "workflow started";
     case "create-wallet":
       return data.fund && net.friendbotUrl
         ? "generating keypair + funding via Friendbot"
@@ -316,8 +318,7 @@ function describeStep(type: string, data: Record<string, unknown>, net: NetworkC
     case "invoke-contract":
       return `${short(data.contractId)}.${data.method ?? "?"}()`;
     case "deploy-contract":
-      const wasmFile = (data.wasm as { filename?: string })?.filename ?? "contract.wasm";
-      return `deploying Soroban contract "${wasmFile}" on ${String(data.network ?? "testnet")}`;
+      return `deploying Soroban contract on ${String(data.network ?? "testnet")}`;
     case "wait-for-payment":
       return `watching ${short(data.address)} for ${data.amount ?? "any"} ${data.asset ?? "XLM"}`;
     case "create-invoice":
@@ -341,6 +342,26 @@ function describeStep(type: string, data: Record<string, unknown>, net: NetworkC
         return `withdrawing ${data.shares ?? "all"} LP shares from ${pair} pool`;
       return `fetching liquidity pool info for ${pair}`;
     }
+    case "connect-wallet":
+      return "connecting wallet";
+    case "on-success":
+      return "workflow completed successfully";
+    case "on-error":
+      return "error handler";
+    case "condition":
+      return `evaluating condition: ${data.subject ?? "balance"} ${data.op ?? "gte"} ${data.value ?? "0"}`;
+    case "verify-transaction":
+      return `verifying transaction ${short(data.hash)}`;
+    case "delay":
+      return `waiting ${data.seconds ?? "5"} seconds`;
+    case "receive-payment":
+      return `receiving payment at ${short(data.address)}`;
+    case "establish-trustline":
+      return `adding ${data.assetCode ?? "USDC"} trustline`;
+    case "generate-address":
+      return data.muxed ? "generating muxed address" : "generating receiving address";
+    case "use-wallet":
+      return "using saved wallet from vault";
     default:
       return "ok";
   }
